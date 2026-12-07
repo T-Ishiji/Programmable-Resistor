@@ -77,6 +77,20 @@ namespace programmableResistor {
             lastCode = code
         }
     }
+    // 1–25 pixels show the requested resistance relative to the teaching range.
+    // Draw only when the level changes; avoid scrolling or pausing.
+    function showManualLevel(ohm: number, previousLevel: number): number {
+        let level = 1 + Math.round(24 * (limitedOhm(ohm) - MIN_OHM) / (MAX_OHM - MIN_OHM))
+        if (level != previousLevel) {
+            for (let i = 0; i < 25; i++) {
+                let x = i % 5
+                let y = 4 - Math.floor(i / 5)
+                if (i < level) led.plot(x, y)
+                else led.unplot(x, y)
+            }
+        }
+        return level
+    }
     function secondsToMs(seconds: number, min: number, max: number): number {
         return Math.round(clamp(seconds, min, max) * 1000)
     }
@@ -111,7 +125,7 @@ namespace programmableResistor {
         writeOhm(ohm)
     }
 
-    /** 本体操作をバックグラウンドで開始する。Aで減少、Bで増加、A+Bで停止。傾きは-90～+90度を割り当てる。 */
+    /** 本体操作をバックグラウンドで開始する。Aで減少、Bで増加、A+Bで停止。傾きは-90～+90度を割り当てる。5×5 LEDで目標抵抗の相対レベルを表示する。 */
     //% blockId=pr_manual block="抵抗値を $mode で操作する 刻み $step Ω"
     //% step.min=100 step.max=2000 step.defl=100
     //% weight=90
@@ -120,6 +134,7 @@ namespace programmableResistor {
         if (mode == ManualMode.Stop) return
         step = clamp(step, 100, 2000)
         writeOhm(targetOhm)
+        let displayLevel = showManualLevel(targetOhm, -1)
         control.inBackground(function () {
             while (generation == token) {
                 let a = input.buttonIsPressed(Button.A)
@@ -131,6 +146,7 @@ namespace programmableResistor {
                 if (mode == ManualMode.Buttons) {
                     if (a) writeOhm(targetOhm - step)
                     if (b) writeOhm(targetOhm + step)
+                    displayLevel = showManualLevel(targetOhm, displayLevel)
                     basic.pause(150)
                 } else {
                     let angle = mode == ManualMode.Pitch ? input.rotation(Rotation.Pitch) : input.rotation(Rotation.Roll)
@@ -138,6 +154,7 @@ namespace programmableResistor {
                     let value = MIN_OHM + Math.round(fraction * (MAX_OHM - MIN_OHM) / step) * step
                     if (fraction >= 1) value = MAX_OHM
                     writeOhm(value)
+                    displayLevel = showManualLevel(targetOhm, displayLevel)
                     basic.pause(50)
                 }
             }
